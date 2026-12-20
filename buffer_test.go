@@ -7,6 +7,7 @@
 package pool
 
 import (
+	"io"
 	"bytes"
 	"math/rand"
 	"runtime"
@@ -397,4 +398,37 @@ func BenchmarkBufferFullSmallReads(b *testing.B) {
 			b.Write(buf[:1])
 		}
 	}
+}
+
+type shortWriter struct{ n int }
+
+func (w shortWriter) Write(p []byte) (int, error) {
+	if w.n > len(p) {
+		return len(p), nil
+	}
+	return w.n, nil
+}
+
+func TestWriteToShortAndNegativeWrite(t *testing.T) {
+	b := NewBufferString("hello world")
+	n, err := b.WriteTo(shortWriter{n: 5})
+	if n != 5 {
+		t.Fatalf("expected n=5, got %d", n)
+	}
+	if err != io.ErrShortWrite {
+		t.Fatalf("expected io.ErrShortWrite, got %v", err)
+	}
+	if got := b.String(); got != " world" {
+		t.Fatalf("expected remaining buffer %q, got %q", " world", got)
+	}
+
+	b2 := NewBufferString("hello")
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatalf("expected panic on negative write count")
+			}
+		}()
+		_, _ = b2.WriteTo(shortWriter{n: -1})
+	}()
 }
