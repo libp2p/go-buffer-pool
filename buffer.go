@@ -224,12 +224,16 @@ func (b *Buffer) Write(buf []byte) (int, error) {
 // empty.
 func (b *Buffer) WriteTo(w io.Writer) (int64, error) {
 	if b.rOff < len(b.buf) {
+		nBytes := b.Len()
 		n, err := w.Write(b.buf[b.rOff:])
-		b.rOff += n
-		if b.rOff > len(b.buf) {
+		if n < 0 || n > nBytes {
 			panic("invalid write count")
 		}
+		b.rOff += n
 		b.shrink()
+		if n != nBytes && err == nil {
+			err = io.ErrShortWrite
+		}
 		return int64(n), err
 	}
 	return 0, nil
